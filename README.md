@@ -30,6 +30,18 @@ Frame timestamps come from the rlog encoder indices and are placed on the UTC cl
 
 Schemas are adapted from commaai/openpilot revision `ff300ecf785152db7a518ffd959871dab6b6e6d1`; unused vehicle type references are stubbed for standalone log reading.
 
+## Hyperlapse
+
+`hyperlapse.py` renders one spherical hyperlapse from a plan file that lists `ROUTE FIRST-LAST` segment ranges in playback order, one per line, with `#` for comments:
+
+```sh
+uv run hyperlapse.py rig/calibration.json trip.plan --speed 30 --blend 10 --output videos-4k/trip.mp4
+```
+
+`--speed` is the speed-up over real time; without it the video lasts `--seconds` (default 60). Each output frame averages `--blend` consecutive frames per camera to look like a long exposure; the default of 0 averages the whole interval between output frames. The averaged images are stitched with the same compositing as `stitch.py`. Cameras are paired by frame number, so rlogs are not needed, and there is no timestamp or audio.
+
+Each worker decodes one segment's three cameras together and encodes its own HEVC part. Finished parts are kept in `.NAME.parts` beside the output, so rerunning the same command resumes after an interruption; at the end they are joined without re-encoding, tagged as spherical, and the folder is removed. With the default 8 jobs, expect about 15 GB of memory use.
+
 ## License
 
 Everything here is released into the public domain under the [Unlicense](UNLICENSE); no attribution is required.
