@@ -21,6 +21,7 @@ import cv2
 import numpy as np
 
 from compositor import Compositor
+from paths import VIDEOS
 from stitch import ff, maps
 
 W, H = 1344, 760
@@ -32,7 +33,7 @@ def read_plan(path):
         line = line.split('#')[0].split()
         if line:
             first, _, last = line[1].partition('-')
-            segments += [Path(f'{line[0]}--{n}') for n in range(int(first), int(last or first)+1)]
+            segments += [VIDEOS/f'{line[0]}--{n}' for n in range(int(first), int(last or first)+1)]
     return segments
 
 
@@ -124,7 +125,7 @@ def main():
     segments = read_plan(a.plan)
     missing = [s for s in segments if not all((s/f'{k}camera.hevc').is_file() for k in 'def')]
     if missing:
-        ap.error('missing cameras: ' + ' '.join(map(str, missing)))
+        ap.error('missing cameras: ' + ' '.join(s.name for s in missing))
     cfg = json.loads(a.calibration.read_text())
     a.output.parent.mkdir(parents=True, exist_ok=True)
     # Finished parts survive an interruption; rerunning the same command resumes from them.
@@ -143,7 +144,7 @@ def main():
             g = int(n*step)
             s = int(np.searchsorted(starts, g, side='right'))-1
             windows[s].append((min(g-int(starts[s]), counts[s]-blend), blend))
-        params = dict(segments=list(map(str, segments)), counts=counts, frames=total_out, blend=blend,
+        params = dict(segments=[s.name for s in segments], counts=counts, frames=total_out, blend=blend,
                       fps=a.fps, crf=a.crf, width=a.width, calibration=cfg,
                       hard_edges=a.hard_edges, no_color_match=a.no_color_match)
         saved = tmp/'params.json'

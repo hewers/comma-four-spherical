@@ -17,6 +17,7 @@ import numpy as np
 import zstandard
 
 from compositor import Compositor, project
+from paths import RLOGS, VIDEOS
 
 FF = imageio_ffmpeg.get_ffmpeg_exe()
 SCHEMA = capnp.load(str(Path(__file__).parent / 'schemas/log.capnp'))
@@ -51,7 +52,7 @@ def timing(segment):
     times = {k: [] for k in CAM}
     offsets = []
     fallback = []
-    for event in log_events(Path('rlogs', segment.name, 'rlog.zst')):
+    for event in log_events(RLOGS/segment.name/'rlog.zst'):
         try:
             kind = event.which()
         except capnp.KjException:
@@ -129,8 +130,8 @@ def render(seg, calibration, path, width, limit, blend=True, match=True):
         ticks = ticks[:limit]
     if not len(ticks):
         raise ValueError(f'{seg}: no common camera time')
-    # qcamera.ts normally sits beside the camera files; older imports keep it in rlogs/.
-    audio_path = next((p for p in (seg/'qcamera.ts', Path('rlogs', seg.name, 'qcamera.ts')) if p.exists()), seg/'qcamera.ts')
+    # qcamera.ts normally sits beside the camera files; older imports keep it with the rlogs.
+    audio_path = next((p for p in (seg/'qcamera.ts', RLOGS/seg.name/'qcamera.ts') if p.exists()), seg/'qcamera.ts')
     # A TS audio/video offset is preserved by FFmpeg. The first qRoad
     # capture time anchors that container to the high-quality streams.
     audio = []
@@ -235,7 +236,7 @@ def main():
     if a.width < 320 or a.width % 4 or (a.frames is not None and a.frames < 1):
         parser.error('width must be a multiple of four and at least 320; frames must be positive')
     routes = {}
-    for p in Path('.').iterdir():
+    for p in VIDEOS.iterdir():
         m = re.fullmatch(r'([\da-f]+--[\da-f]+)--(\d+)', p.name)
         if p.is_dir() and m and (not a.drive or m[1] == a.drive) and (not a.segment or p.name == a.segment):
             routes.setdefault(m[1], []).append((int(m[2]), p))

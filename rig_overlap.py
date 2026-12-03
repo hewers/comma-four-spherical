@@ -6,12 +6,13 @@ import cv2
 import numpy as np
 
 from cameras import match
+from paths import VIDEOS
 
 
 def work(seg):
     cv2.setNumThreads(1)
     try:
-        found = match(Path(seg), cv2.SIFT_create(nfeatures=1500), cv2.BFMatcher(cv2.NORM_L2))
+        found = match(VIDEOS/seg, cv2.SIFT_create(nfeatures=1500), cv2.BFMatcher(cv2.NORM_L2))
     except (OSError, ValueError, StopIteration, cv2.error):
         return seg, None
     return seg, found

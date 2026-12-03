@@ -11,6 +11,7 @@ from pathlib import Path
 import cv2
 import numpy as np
 
+from paths import VIDEOS
 from rig_collect import decode
 from stitch import maps, timing
 
@@ -46,7 +47,7 @@ def main():
     a.output.mkdir(parents=True, exist_ok=True)
     for scene in a.scenes:
         name, frame = scene.split(':')
-        seg = Path(name)
+        seg = VIDEOS/name
         ts, offset = timing(seg)
         t = ts['e'][int(frame)]
         out = np.zeros((h, w, 3), np.uint8)

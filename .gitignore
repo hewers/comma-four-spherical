@@ -1,5 +1,4 @@
-/[0-9]*--*/
-/rlogs/
+/data/
 /boot/
 /.venv/
 /__pycache__/

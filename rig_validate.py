@@ -7,6 +7,7 @@ import cv2
 import numpy as np
 
 from cameras import match, rays
+from paths import VIDEOS
 
 
 def world(cfg, k, px):
@@ -34,7 +35,7 @@ def main():
     pairs = []
     for seg in held[::max(1, len(held)//a.segments)]:
         try:
-            found = match(Path(seg), sift, matcher)
+            found = match(VIDEOS/seg, sift, matcher)
         except (OSError, ValueError, StopIteration, cv2.error):
             continue
         if found is not None:

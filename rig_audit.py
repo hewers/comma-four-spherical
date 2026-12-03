@@ -8,6 +8,7 @@ import capnp
 import numpy as np
 import zstandard
 
+from paths import RLOGS, VIDEOS
 from stitch import log_events
 
 
@@ -71,8 +72,8 @@ def main():
     if args.per_route < 1:
         ap.error('per-route must be positive')
     routes = defaultdict(list)
-    for p in Path('rlogs').glob('*/rlog.zst'):
-        if all(Path(p.parent.name, f'{k}camera.hevc').is_file() for k in 'ed'):
+    for p in RLOGS.glob('*/rlog.zst'):
+        if all((VIDEOS/p.parent.name/f'{k}camera.hevc').is_file() for k in 'ed'):
             routes[p.parent.name.rsplit('--', 1)[0]].append(p)
     reports, rotations = [], []
     for route, paths in sorted(routes.items()):

@@ -7,6 +7,8 @@ import cv2
 import imageio_ffmpeg
 import numpy as np
 
+from paths import VIDEOS
+
 FF = imageio_ffmpeg.get_ffmpeg_exe()
 OUT = Path('rig/masks')
 # Full-resolution polygons. For the cabin this removes seats, people and door
@@ -36,7 +38,7 @@ def grab(path):
 
 def main():
     OUT.mkdir(parents=True, exist_ok=True)
-    segs = sorted(p.parent for p in Path('.').glob('*--*/dcamera.hevc'))[::2]
+    segs = sorted(p.parent for p in VIDEOS.glob('*--*/dcamera.hevc'))[::2]
     for k in 'edf':
         with ProcessPoolExecutor(12) as pool:
             found = [f for f in pool.map(grab, [s/f'{k}camera.hevc' for s in segs]) if f is not None]

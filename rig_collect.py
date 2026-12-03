@@ -18,6 +18,7 @@ import numpy as np
 from scipy.spatial.transform import Rotation
 import zstandard
 
+from paths import RLOGS, VIDEOS
 from stitch import log_events
 
 FF = imageio_ffmpeg.get_ffmpeg_exe()
@@ -34,7 +35,7 @@ def device(v):
 def parse(seg):
     gyro, acc, dm, calib = [], [], [], None
     enc = {k: {} for k in ENC}
-    for e in log_events(Path('rlogs', seg, 'rlog.zst')):
+    for e in log_events(RLOGS/seg/'rlog.zst'):
         try:
             kind = e.which()
         except capnp.KjException:
@@ -141,7 +142,7 @@ def work(seg):
                 gap = 1 if (k == 'd' and v > 14) else 2
                 if i0+gap < len(mids) and np.isfinite(mids[[i0, i0+gap]]).all() and abs(mids[i0]-ts) < 6e7:
                     plan.append((cat, i0, i0+gap))
-            frames = decode(Path(seg, f'{k}camera.hevc'), sorted({i for _, a, b in plan for i in (a, b)})) if plan else {}
+            frames = decode(VIDEOS/seg/f'{k}camera.hevc', sorted({i for _, a, b in plan for i in (a, b)})) if plan else {}
             pairs, tracks = [], []
             for cat, i0, i1 in plan:
                 found = track(frames[i0], frames[i1], mask, 300 if k == 'd' else 350)
@@ -167,8 +168,8 @@ def main():
     a = ap.parse_args()
     OUT.mkdir(parents=True, exist_ok=True)
     cv2.setNumThreads(1)
-    segs = a.only or sorted(p.parent.name for p in Path('rlogs').glob('*/rlog.zst')
-                            if all(Path(p.parent.name, f'{k}camera.hevc').is_file() for k in ENC))[::a.stride]
+    segs = a.only or sorted(p.parent.name for p in RLOGS.glob('*/rlog.zst')
+                            if all((VIDEOS/p.parent.name/f'{k}camera.hevc').is_file() for k in ENC))[::a.stride]
     segs = [s for s in segs if not (OUT/f'{s}.npz').exists()]
     with ProcessPoolExecutor(a.jobs) as pool:
         for seg, note in pool.map(work, segs):
