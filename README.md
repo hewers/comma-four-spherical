@@ -22,7 +22,7 @@ Rendering is serial within each drive (`--jobs` caps concurrent drives): rlogs a
 
 The camera calibration is `rig/calibration.json`; see `RIG_CALIBRATION.md` for how it was fitted and validated. The approaches that did not work, and why, are listed in `FAILED_ATTEMPTS.md`.
 
-The default output is 4096×2048 (2:1 equirectangular), with a UTC ISO 8601 timestamp in an uncovered region. The final MP4 is tagged as monoscopic spherical equirectangular using Google's Spatial Media tool. If the headset player ignores the tag, select monoscopic 360° mode manually. Where wide and cabin overlap they are averaged 50/50; the narrow road image is drawn on top of the wide image. Areas outside every camera are black; camera translation/parallax and occlusions are not corrected.
+The default output is 4096×2048 (2:1 equirectangular), with a UTC ISO 8601 timestamp in an uncovered region. The final MP4 is tagged as monoscopic spherical equirectangular using Google's Spatial Media tool. If the headset player ignores the tag, select monoscopic 360° mode manually. Cameras fade into each other where they overlap, and the narrow road image, drawn on top of the wide image, follows its color and contrast. The match uses only the scenery near the narrow image's border, where a mismatch would show, and changes slowly to avoid flicker. The narrow image also fades out above the dash reflection at its bottom, which doesn't line up with the wide camera's. `--hard-edges` and `--no-color-match` turn these off; with both, wide and cabin are averaged 50/50 where they overlap. The same options work in `hyperlapse.py`. Areas outside every camera are black; camera translation/parallax and occlusions are not corrected.
 
 The raw camera files are not kept in this working copy: they were removed after rendering, and `rlogs/` now holds each segment's `rlog.zst` plus its `qlog.zst` and `qcamera.ts`. Re-rendering needs the original `{d,e,f}camera.hevc` files restored to their segment folders.
 
@@ -38,7 +38,7 @@ Schemas are adapted from commaai/openpilot revision `ff300ecf785152db7a518ffd959
 uv run hyperlapse.py rig/calibration.json trip.plan --speed 30 --blend 10 --output videos-4k/trip.mp4
 ```
 
-`--speed` is the speed-up over real time; without it the video lasts `--seconds` (default 60). Each output frame averages `--blend` consecutive frames per camera to look like a long exposure; the default of 0 averages the whole interval between output frames. The averaged images are stitched with the same compositing as `stitch.py`. Cameras are paired by frame number, so rlogs are not needed, and there is no timestamp or audio.
+`--speed` is the speed-up over real time; without it the video lasts `--seconds` (default 60). Each output frame averages `--blend` consecutive frames per camera to look like a long exposure; the default of 0 averages the whole interval between output frames. The averaged images are stitched with the same compositing as `stitch.py` (`compositor.py`). Cameras are paired by frame number, so rlogs are not needed, and there is no timestamp or audio.
 
 Each worker decodes one segment's three cameras together and encodes its own HEVC part. Finished parts are kept in `.NAME.parts` beside the output, so rerunning the same command resumes after an interruption; at the end they are joined without re-encoding, tagged as spherical, and the folder is removed. With the default 8 jobs, expect about 15 GB of memory use.
 

@@ -20,6 +20,7 @@ import time
 import cv2
 import numpy as np
 
+from compositor import Compositor
 from stitch import ff, maps
 
 W, H = 1344, 760
@@ -45,52 +46,30 @@ def count(seg):
     return min(counts)
 
 
-def setup(calibration, width):
+def setup(calibration, width, blend=True, match=True):
     cv2.setNumThreads(1)
     h = width//2
     lon, lat = np.meshgrid(((np.arange(width, dtype=np.float32)+.5)/width-.5)*2*np.pi,
                            ((np.arange(h, dtype=np.float32)+.5)/h-.5)*np.pi)
     sphere = np.stack((np.sin(lon)*np.cos(lat), np.sin(lat), np.cos(lon)*np.cos(lat)), axis=-1)
     warps = {k: maps(calibration[k], sphere) for k in 'edf'}
-    global REGIONS, OVERLAP, SHAPE
-    SHAPE, REGIONS = (h, width, 3), {}
-    # Same compositing as stitch.render(): bounding rectangle of each camera, cabin split at the seam.
-    for k, (xy, mask) in warps.items():
-        REGIONS[k] = []
-        for left, right in ((0, width//2), (width//2, width)) if k == 'd' else ((0, width),):
-            sub = mask[:, left:right]
-            xs, ys = (np.flatnonzero(sub.any(axis=a)) for a in (0, 1))
-            if len(xs):
-                roi = np.s_[ys[0]:ys[-1]+1, left+xs[0]:left+xs[-1]+1]
-                REGIONS[k].append((roi, cv2.convertMaps(*(p[roi] for p in xy), cv2.CV_16SC2)))
-    OVERLAP = np.flatnonzero(warps['e'][1] & warps['d'][1])
-
-
-def stitch(images):
-    out = np.zeros(SHAPE, np.uint8)
-    flat = out.reshape(-1, 3)
-    # Cabin first, then wide (50/50 with cabin where both see), then narrow on top.
-    for k in 'def':
-        for roi, xy in REGIONS[k]:
-            cv2.remap(images[k], *xy, cv2.INTER_LINEAR, dst=out[roi], borderMode=cv2.BORDER_TRANSPARENT)
-        if k == 'd':
-            cabin = flat[OVERLAP]
-        elif k == 'e':
-            flat[OVERLAP] = (cabin.astype(np.uint16) + flat[OVERLAP]) >> 1
-    return cv2.cvtColor(out, cv2.COLOR_RGB2YUV_I420)
+    global COMPOSITE
+    COMPOSITE = Compositor(calibration, warps, blend, match)
 
 
 def work(seg, windows, part, fps, crf):
     """Encode one segment's windows, each (start, length) sorted by start, to `part`."""
     last = max(a+n for a, n in windows)
+    h, width = COMPOSITE.shape[:2]
     decoders = {k: sp.Popen(ff('-threads', '1', '-i', seg/f'{k}camera.hevc', '-frames:v', last, '-fps_mode', 'passthrough',
                                '-f', 'rawvideo', '-pix_fmt', 'rgb24', 'pipe:1'), stdout=sp.PIPE, bufsize=W*H*3)
                 for k in 'def'}
-    enc = sp.Popen(ff('-y', '-f', 'rawvideo', '-pix_fmt', 'yuv420p', '-s', f'{SHAPE[1]}x{SHAPE[0]}', '-r', fps,
+    enc = sp.Popen(ff('-y', '-f', 'rawvideo', '-pix_fmt', 'yuv420p', '-s', f'{width}x{h}', '-r', fps,
                       '-i', 'pipe:0', '-c:v', 'libx265', '-preset', 'medium', '-crf', crf, '-tag:v', 'hvc1',
                       '-x265-params', 'log-level=error:pools=4', part.with_suffix('.tmp.mp4')), stdin=sp.PIPE)
     buf = {k: np.empty((H, W, 3), np.uint8) for k in 'def'}
     active, done, written = {}, 0, 0
+    COMPOSITE.color = None  # the result must not depend on which segment this worker did before
     try:
         for i in range(last):
             for k, p in decoders.items():
@@ -108,8 +87,8 @@ def work(seg, windows, part, fps, crf):
             while done < len(windows) and windows[done][0]+windows[done][1]-1 <= i:
                 n = windows[done][1]
                 sums = active.pop(done)
-                frame = stitch({k: np.rint(s/n).astype(np.uint8) for k, s in sums.items()})
-                enc.stdin.write(memoryview(frame).cast('B'))
+                frame = COMPOSITE({k: np.rint(s/n).astype(np.uint8) for k, s in sums.items()})
+                enc.stdin.write(memoryview(cv2.cvtColor(frame, cv2.COLOR_RGB2YUV_I420)).cast('B'))
                 done += 1
                 written += 1
         enc.stdin.close()
@@ -139,6 +118,8 @@ def main():
     ap.add_argument('--width', type=int, default=4096)
     ap.add_argument('--crf', type=int, default=20)
     ap.add_argument('--jobs', type=int, default=8)
+    ap.add_argument('--hard-edges', action='store_true', help='do not fade cameras into each other')
+    ap.add_argument('--no-color-match', action='store_true', help="keep the narrow camera's own colors")
     a = ap.parse_args()
     segments = read_plan(a.plan)
     missing = [s for s in segments if not all((s/f'{k}camera.hevc').is_file() for k in 'def')]
@@ -149,7 +130,7 @@ def main():
     # Finished parts survive an interruption; rerunning the same command resumes from them.
     tmp = a.output.parent/f'.{a.output.stem}.parts'
     tmp.mkdir(exist_ok=True)
-    with ProcessPoolExecutor(a.jobs, initializer=setup, initargs=(cfg, a.width)) as pool:
+    with ProcessPoolExecutor(a.jobs, initializer=setup, initargs=(cfg, a.width, not a.hard_edges, not a.no_color_match)) as pool:
         counts = list(pool.map(count, segments, chunksize=4))
         starts = np.concatenate(([0], np.cumsum(counts)))
         total_out = round(starts[-1]/20/a.speed*a.fps if a.speed else a.seconds*a.fps)
@@ -163,7 +144,8 @@ def main():
             s = int(np.searchsorted(starts, g, side='right'))-1
             windows[s].append((min(g-int(starts[s]), counts[s]-blend), blend))
         params = dict(segments=list(map(str, segments)), counts=counts, frames=total_out, blend=blend,
-                      fps=a.fps, crf=a.crf, width=a.width, calibration=cfg)
+                      fps=a.fps, crf=a.crf, width=a.width, calibration=cfg,
+                      hard_edges=a.hard_edges, no_color_match=a.no_color_match)
         saved = tmp/'params.json'
         if saved.exists() and json.loads(saved.read_text()) != params:
             sys.exit(f'{tmp} holds parts from different settings; delete it to start over')
