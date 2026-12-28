@@ -8,3 +8,7 @@
 /videos-4k/
 /rig/tracks/
 /rig/overlap.npz
+__pycache__/
+# private: where the owner drives, who was in the car, and what was said
+/trip-reports/
+/skills/map/runs.md

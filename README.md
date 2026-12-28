@@ -42,6 +42,17 @@ uv run hyperlapse.py rig/calibration.json trip.plan --speed 30 --blend 10 --outp
 
 Each worker decodes one segment's three cameras together and encodes its own HEVC part. Finished parts are kept in `.NAME.parts` beside the output, so rerunning the same command resumes after an interruption; at the end they are joined without re-encoding, tagged as spherical, and the folder is removed. With the default 8 jobs, expect about 15 GB of memory use.
 
+## Trip reports
+
+`skills/` holds two [Claude Code](https://claude.com/claude-code) skills that turn a drive into an audit of who was driving:
+
+- `trip-report` downloads a drive from the comma device, compares every file by checksum, and hands over to `map`. It deletes from the device only when told to, and only files with an identical copy here.
+- `map` finds every steering override, throttle override and disengagement in the rlogs, serves a local page to review and label them (with clips, torque and speed graphs, and suggested categories), and builds a report: engaged and manual time, steering effort in Nm·s, speed control as delta-v, continuous autonomy, and a map with camera frames. Lane changes, merges and exits form their own Navigation group, and statistics are given with and without them.
+
+Install them with `cp -r skills/* ~/.claude/skills/`, then ask for `/trip-report` or `/map`. They need a built [openpilot](https://github.com/commaai/openpilot) checkout in `~/openpilot` (or `OPENPILOT_ROOT`) for reading logs, headless Chromium from Playwright for still maps and tests, and FFmpeg. Torque and pedal units are the Chevrolet Volt's; the build warns about other cars.
+
+Everything runs locally and reports are private: they show faces, home areas and, if transcribed, conversations. `trip-reports/` and `skills/map/runs.md` are ignored by git for that reason.
+
 ## License
 
 Everything here is released into the public domain under the [Unlicense](UNLICENSE); no attribution is required.
